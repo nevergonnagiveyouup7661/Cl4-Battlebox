@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>City_life4 UPDATED</title>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+font-family:monospace;
+background:#070a14;
+touch-action:none;
+}
+
+canvas{display:block;}
+
+/* UI */
+#ui,#health,#wanted{
+position:fixed;
+right:10px;
+color:white;
+padding:8px 10px;
+border-radius:10px;
+background:rgba(0,0,0,0.5);
+z-index:10;
+}
+
+#ui{top:10px;}
+#health{top:45px;}
+#wanted{top:80px;}
+
+/* CONTROLS */
+#controls{
+position:fixed;
+bottom:20px;
+left:50%;
+transform:translateX(-50%);
+z-index:50;
+}
+
+#controls .row{
+display:flex;
+justify-content:center;
+gap:10px;
+margin-top:5px;
+}
+
+#controls button{
+width:70px;
+height:70px;
+font-size:22px;
+border-radius:15px;
+background:rgba(0,0,0,0.6);
+color:white;
+border:1px solid #333;
+touch-action:none;
+}
+
+/* DEATH SCREEN */
+#deathScreen{
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.85);
+display:none;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+z-index:999;
+}
+
+#deathText{
+color:red;
+font-size:60px;
+font-weight:bold;
+text-shadow:0 0 20px red;
+margin-bottom:20px;
+}
+
+#respawnBtn{
+padding:14px 26px;
+font-size:18px;
+border:none;
+border-radius:10px;
+cursor:pointer;
+background:white;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">💰 0</div>
+<div id="health">❤️ 100</div>
+<div id="wanted">🚓 0</div>
+
+<div id="deathScreen">
+<div id="deathText">YOU DIED</div>
+<button id="respawnBtn">RESPAWN</button>
+</div>
+
+<div id="controls">
+  <div class="row">
+    <button id="up">⬆</button>
+  </div>
+  <div class="row">
+    <button id="left">⬅</button>
+    <button id="down">⬇</button>
+    <button id="right">➡</button>
+  </div>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+const c=document.getElementById("c");
+const ctx=c.getContext("2d");
+
+c.width=innerWidth;
+c.height=innerHeight;
+
+addEventListener("resize",()=>{
+c.width=innerWidth;
+c.height=innerHeight;
+});
+
+/* STATE */
+let isDead=false;
+
+const spawn={x:300,y:300};
+
+const player={
+x:300,y:300,
+hp:100,
+money:0,
+wanted:0
+};
+
+/* SPEED */
+const playerSpeed=2;
+const gangsterSpeed=0.85;
+
+/* INPUT */
+let hold={up:false,down:false,left:false,right:false};
+
+/* ANIMATION */
+let anim=0;
+
+/* NPC */
+let npcs=[];
+
+/* SPAWN NPC */
+setInterval(()=>{
+if(npcs.length<18){
+npcs.push({
+x:Math.random()*c.width,
+y:Math.random()*c.height,
+gang:Math.random()<0.35,
+dead:false
+});
+}
+},900);
+
+/* MOBILE INPUT */
+function bind(btn,dir){
+const el=document.getElementById(btn);
+
+el.addEventListener("touchstart",(e)=>{
+e.preventDefault();
+hold[dir]=true;
+},{passive:false});
+
+el.addEventListener("touchend",()=>hold[dir]=false);
+el.addEventListener("touchcancel",()=>hold[dir]=false);
+}
+
+bind("up","up");
+bind("down","down");
+bind("left","left");
+bind("right","right");
+
+/* KEYBOARD */
+addEventListener("keydown",(e)=>{
+if(e.key==="w"||e.key==="ArrowUp")hold.up=true;
+if(e.key==="s"||e.key==="ArrowDown")hold.down=true;
+if(e.key==="a"||e.key==="ArrowLeft")hold.left=true;
+if(e.key==="d"||e.key==="ArrowRight")hold.right=true;
+});
+
+addEventListener("keyup",(e)=>{
+if(e.key==="w"||e.key==="ArrowUp")hold.up=false;
+if(e.key==="s"||e.key==="ArrowDown")hold.down=false;
+if(e.key==="a"||e.key==="ArrowLeft")hold.left=false;
+if(e.key==="d"||e.key==="ArrowRight")hold.right=false;
+});
+
+/* DEATH */
+function die(){
+if(isDead) return;
+isDead=true;
+document.getElementById("deathScreen").style.display="flex";
+}
+
+/* RESPAWN */
+function respawn(){
+player.x=spawn.x;
+player.y=spawn.y;
+player.hp=100;
+player.money=0;
+player.wanted=0;
+isDead=false;
+document.getElementById("deathScreen").style.display="none";
+}
+
+document.getElementById("respawnBtn").onclick=respawn;
+
+/* UPDATE */
+function update(){
+
+if(isDead) return;
+
+/* animation */
+if(hold.up||hold.down||hold.left||hold.right){
+anim+=0.25;
+}else{
+anim*=0.9;
+}
+
+/* movement */
+if(hold.up)player.y-=playerSpeed;
+if(hold.down)player.y+=playerSpeed;
+if(hold.left)player.x-=playerSpeed;
+if(hold.right)player.x+=playerSpeed;
+
+/* NPC AI */
+for(let n of npcs){
+
+if(n.dead) continue;
+
+let dx=player.x-n.x;
+let dy=player.y-n.y;
+let d=Math.sqrt(dx*dx+dy*dy);
+
+if(n.gang){
+
+if(d<200){
+n.x+=dx/d*gangsterSpeed;
+n.y+=dy/d*gangsterSpeed;
+}
+
+if(d<22){
+player.hp-=0.4;
+player.wanted=1;
+}
+}
+
+/* idle wander */
+n.x+=(Math.random()-0.5)*0.3;
+n.y+=(Math.random()-0.5)*0.3;
+}
+
+/* UI */
+document.getElementById("ui").innerText="💰 "+player.money;
+document.getElementById("health").innerText="❤️ "+Math.max(0,Math.floor(player.hp));
+document.getElementById("wanted").innerText="🚓 "+player.wanted;
+
+/* death */
+if(player.hp<=0){
+player.hp=0;
+die();
+}
+}
+
+/* DRAW PLAYER */
+function drawPlayer(){
+
+let leg=Math.sin(anim)*4;
+
+/* shadow */
+ctx.fillStyle="rgba(0,0,0,0.4)";
+ctx.beginPath();
+ctx.ellipse(player.x+10,player.y+28,10,5,0,0,Math.PI*2);
+ctx.fill();
+
+/* body */
+ctx.fillStyle="#4da3ff";
+ctx.fillRect(player.x,player.y,20,22);
+
+/* legs */
+ctx.fillStyle="#111";
+ctx.fillRect(player.x+4,player.y+22+leg,4,10);
+ctx.fillRect(player.x+12,player.y+22-leg,4,10);
+
+/* head */
+ctx.fillStyle="#ffe0bd";
+ctx.beginPath();
+ctx.arc(player.x+10,player.y-5,7,0,Math.PI*2);
+ctx.fill();
+
+/* smile */
+ctx.strokeStyle="#000";
+ctx.beginPath();
+ctx.arc(player.x+10,player.y-2,3,0,Math.PI);
+ctx.stroke();
+
+/* ME */
+ctx.fillStyle="white";
+ctx.font="12px monospace";
+ctx.fillText("ME",player.x+5,player.y-15);
+}
+
+/* DRAW NPC */
+function drawNPC(){
+
+for(let n of npcs){
+
+if(n.dead) continue;
+
+let nLeg=Math.sin(anim+(n.x+n.y)*0.01)*3;
+
+/* shadow */
+ctx.fillStyle="rgba(0,0,0,0.3)";
+ctx.beginPath();
+ctx.ellipse(n.x+10,n.y+28,10,5,0,0,Math.PI*2);
+ctx.fill();
+
+/* body */
+ctx.fillStyle=n.gang?"#ff3b3b":"#ffd9a0";
+ctx.fillRect(n.x,n.y,20,22);
+
+/* legs */
+ctx.fillStyle="#111";
+ctx.fillRect(n.x+4,n.y+22+nLeg,4,10);
+ctx.fillRect(n.x+12,n.y+22-nLeg,4,10);
+
+/* head */
+ctx.fillStyle="#ffe0bd";
+ctx.beginPath();
+ctx.arc(n.x+10,n.y-5,7,0,Math.PI*2);
+ctx.fill();
+
+/* smile */
+ctx.strokeStyle="#000";
+ctx.beginPath();
+ctx.arc(n.x+10,n.y-2,3,0,Math.PI);
+ctx.stroke();
+
+/* label */
+if(n.gang){
+ctx.fillStyle="red";
+ctx.font="10px monospace";
+ctx.fillText("GANGSTER",n.x-15,n.y-15);
+}
+}
+}
+
+/* LOOP */
+function loop(){
+update();
+
+ctx.clearRect(0,0,c.width,c.height);
+
+/* background */
+let g=ctx.createLinearGradient(0,0,0,c.height);
+g.addColorStop(0,"#050816");
+g.addColorStop(1,"#0b1020");
+ctx.fillStyle=g;
+ctx.fillRect(0,0,c.width,c.height);
+
+drawNPC();
+drawPlayer();
+
+requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
